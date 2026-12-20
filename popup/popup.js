@@ -1,64 +1,53 @@
-document.addEventListener("DOMContentLoaded", function () {
-  var exportButton = document.getElementById("exportButton");
-  exportButton.addEventListener("click", function () {
-    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-      let activeTab = tabs[0];
-      let pageTitle = activeTab.url; //Grabs the URL of the tab where the export button was clicked.
-      checkSite(activeTab, pageTitle);
-    });
-  });
-  var copyButton = document.getElementById("copyPgnButton");
-  copyButton.addEventListener("click", function () {
-    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-      let activeTab = tabs[0];
-      let pageTitle = activeTab.url; //Grabs the URL of the tab where the export button was clicked.
-      copyPGN(activeTab, pageTitle);
-    });
-  });
-});
+import { identifyGame } from "../scripts/platforms/game-url.js";
 
-function copyPGN(tabList, urlName) 
-{
-  if(urlName.includes("chessgames.com/perl/chessgame"))
-  {
-    
-  }
+const form = document.querySelector("form");
+const playerSetting = document.querySelector("#player-setting");
+const player = document.querySelector("#player");
+const button = document.querySelector("#export");
+const status = document.querySelector("#status");
+const gameLink = document.querySelector("#game-link");
+
+function showStatus(message, state) {
+  status.dataset.state = state;
+  status.textContent = message;
 }
 
-function checkSite(tabList, urlName) {
-  if (!urlName.includes("chess.com")) {
-    if (!urlName.includes("chessgames.com")) {
-      chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-        chrome.tabs.sendMessage(
-          tabs[0].id,
-          {
-            message: "autoFill",
-            textToFill: "some text",
-          },
-          function (response) {}
-        );
-      });
+const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+const game = identifyGame(tab?.url);
 
-      // chrome.scripting.executeScript({
-      //     target: { tabId: tabList.id },
-      //     function: alert,
-      //   });
+if (game) {
+  form.hidden = false;
+} else {
+  showStatus("Open a Chess.com live or daily game, or a Chessgames.com game record.", "info");
+}
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!game || button.disabled) return;
+  button.disabled = true;
+  gameLink.hidden = true;
+  showStatus("Importing game…", "info");
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: "export-completed-game",
+      tabId: tab.id,
+      key: game.key,
+      player: playerSetting.hidden ? undefined : player.value,
+    });
+    showStatus(result.error ?? "Game imported.", result.error ? "error" : "success");
+    if (result.allowUsername && playerSetting.hidden) {
+      playerSetting.hidden = false;
+      player.required = true;
+      player.focus();
     }
-  } else {
-    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-      chrome.tabs.sendMessage(
-        tabs[0].id,
-        {
-          message: "doIt",
-          textToFill: "some text",
-        },
-        function (response) {}
-      );
-    });
+    if (result.url || result.gameRecordUrl) {
+      gameLink.href = result.url ?? result.gameRecordUrl;
+      gameLink.textContent = result.url ? "Open imported game" : "Open Chess.com game record";
+      gameLink.hidden = false;
+    }
+  } catch {
+    showStatus("Close the popup and try again.", "error");
+  } finally {
+    button.disabled = false;
   }
-}
-
-// chrome.scripting.executeScript({
-//   target: { tabId: tabs[0].id },
-//   function: sendAlert,
-// });
+});

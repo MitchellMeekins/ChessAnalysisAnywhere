@@ -1,14 +1,25 @@
-<!DOCTYPE html>
-<html>
-  <head>
-    <title>Chess.com to Lichess Analysis</title>
-    <link href="popup.css" rel="stylesheet">
-    <script src="popup.js"></script>
-  </head>
-  <body>
-    <h1>Chess.com to Lichess Analysis</h1>
-    <button id="copyPgnButton">Copy PGN</button>
-    <button id = "exportButton">Export to Lichess</button>
-    <div class = "versionNumber">v1.0.0</div> 
-  </body>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess Analysis Anywhere</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Chess Analysis Anywhere</h1>
+    <form hidden>
+      <label id="player-setting" hidden>
+        Chess.com username
+        <input id="player" pattern="[A-Za-z0-9_\-]{1,50}" maxlength="50" autocomplete="off">
+      </label>
+      <button id="export" type="submit">Import to Lichess</button>
+      <p class="hint">Lichess imports are public.</p>
+    </form>
+    <p id="status" role="status"></p>
+    <a id="game-link" target="_blank" rel="noopener noreferrer" hidden></a>
+  </main>
+</body>
 </html>

@@ -1,34 +1,53 @@
 {
-    "manifest_version": 3,
-    "name": "Chess.com to Lichess Analysis",
-    "version": "1.0",
-    "description": "Exports the PGN of Chess.com and Chessgames.com games to Lichess for analysis.",
-    "permissions": ["scripting", "activeTab"],
-    "action": {
-      "default_popup": "popup/popup.html",
-      "default_icon": {
-        "16": "images/icon.png",
-        "48": "images/icon.png",
-        "128": "images/icon.png"
-      }
+  "manifest_version": 3,
+  "name": "Chess Analysis Anywhere",
+  "version": "1.0",
+  "description": "Export completed games from Chess.com and Chessgames.com to Lichess.",
+  "permissions": [
+    "activeTab",
+    "declarativeNetRequestWithHostAccess",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.chess.com/*",
+    "https://lichess.org/*"
+  ],
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": "images/icon.png"
+  },
+  "icons": {
+    "128": "images/icon.png"
+  },
+  "author": "Robert Meekins",
+  "background": {
+    "service_worker": "scripts/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.chess.com/game/*",
+        "https://chess.com/game/*",
+        "https://www.chess.com/live/game/*",
+        "https://chess.com/live/game/*",
+        "https://www.chess.com/analysis/game/*",
+        "https://chess.com/analysis/game/*",
+        "https://www.chess.com/play/online*",
+        "https://chess.com/play/online*"
+      ],
+      "js": ["scripts/content.js"],
+      "css": ["scripts/game-controls.css"]
     },
-    "icons": {
-      "16": "images/icon.png",
-      "48": "images/icon.png",
-      "128": "images/icon.png"
-    },
-    "author": "Robert Meekins",
-    "host_permissions": [
-      "https://*.chess.com/*", "https://*.chessgames.com/*", "https://*.lichess.org/*"
-    ],
-    "background": {
-      "service_worker": "scripts/background.js"
-    },
-    "content_scripts":[
-        {
-            "matches": ["https://*.chess.com/*", "https://*.chessgames.com/*" ],
-            "js":["scripts/content.js"]
-        }
-]
-  }
-  
+    {
+      "matches": [
+        "https://www.chessgames.com/perl/chessgame*",
+        "https://chessgames.com/perl/chessgame*"
+      ],
+      "js": [
+        "scripts/content.js"
+      ],
+      "css": ["scripts/game-controls.css"]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+.chess-analysis-anywhere {
+  position: fixed;
+  inset: auto 16px 16px auto;
+  z-index: 100;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  max-width: min(320px, calc(100vw - 32px));
+  color: #fff;
+  font: 14px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+.chess-analysis-anywhere button,
+.chess-analysis-anywhere [role="status"]:not(:empty) {
+  display: block;
+  padding: 8px 12px;
+  border: 1px solid #777;
+  border-radius: 4px;
+  background: #262626;
+  color: inherit;
+  font: inherit;
+  pointer-events: auto;
+}
+
+.chess-analysis-anywhere button {
+  grid-row: 2;
+  cursor: pointer;
+}
+
+.chess-analysis-anywhere button:disabled {
+  cursor: wait;
+}
+
+.chess-analysis-anywhere a {
+  color: #a9d9ff;
+}
+
+.chess-analysis-anywhere [role="status"] {
+  grid-row: 1;
+}
+
+.chess-analysis-anywhere [role="status"]:empty {
+  display: none;
+}
