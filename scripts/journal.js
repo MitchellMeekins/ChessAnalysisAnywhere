@@ -158,6 +158,7 @@ export async function transfer(source, trace, saveForReview = false) {
     trace.phase = "unknown";
     throw new ExportError(uncertain);
   }
+  if (!safeLink(record.url)) throw new ExportError(uncertain);
   if (!saveForReview)
     await chrome.tabs.create({ url: record.url }).catch(() => {});
   return record.url;

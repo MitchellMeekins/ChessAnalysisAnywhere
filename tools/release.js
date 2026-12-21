@@ -10,6 +10,7 @@ assert.equal(
 );
 assert.deepEqual(manifest.permissions, [
   "activeTab",
+  "alarms",
   "declarativeNetRequestWithHostAccess",
   "storage",
 ]);
@@ -44,6 +45,7 @@ for (const path of [
   "scripts/game-controls.css",
   ...[
     "background",
+    "archive-watch",
     "content",
     "errors",
     "http",

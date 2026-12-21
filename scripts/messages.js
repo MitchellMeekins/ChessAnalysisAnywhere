@@ -17,6 +17,10 @@ export function validMessage(value, view) {
   const importIntent =
     request.saveForReview === undefined ||
     typeof request.saveForReview === "boolean";
+  const archiveAction =
+    request.archiveAction === undefined ||
+    request.archiveAction === "start" ||
+    request.archiveAction === "cancel";
   if (view === "settings")
     return (
       request.type === "library" &&
@@ -30,9 +34,10 @@ export function validMessage(value, view) {
       only(
         request.type === "is-supported-game"
           ? ["pageUrl"]
-          : ["pageUrl", "saveForReview"],
+          : ["pageUrl", "saveForReview", "archiveAction"],
       ) &&
       importIntent &&
+      archiveAction &&
       typeof request.pageUrl === "string" &&
       request.pageUrl.length <= 8192
     );
@@ -49,7 +54,8 @@ export function validMessage(value, view) {
       return only(["action", "id"]) && id && request.action === "remove";
     case "export-completed-game":
       return (
-        only(["tabId", "key", "player", "saveForReview"]) &&
+        only(["tabId", "key", "player", "saveForReview", "archiveAction"]) &&
+        archiveAction &&
         importIntent &&
         tabId(request.tabId) &&
         typeof request.key === "string" &&

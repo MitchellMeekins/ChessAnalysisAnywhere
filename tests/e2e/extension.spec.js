@@ -171,8 +171,11 @@ for (const pageState of ["ongoing", "recently completed"]) {
       await page.goto(chessCom);
       await page.getByRole("button", { name: "Import to Lichess" }).click();
       await expect(page.getByRole("status")).toContainText(
-        "has not confirmed this game",
+        "If it just ended, it may take a few minutes",
       );
+      await expect(
+        page.getByRole("button", { name: "Try automatically" }),
+      ).toBeVisible();
       expect(posts).toEqual([]);
     },
   );
@@ -664,4 +667,227 @@ test("in-page Import & save verifies the game without opening a new tab", async 
     popup.getByRole("link", { name: "Chess.com game" }),
   ).toHaveAttribute("href", lichessGame);
   expect(posts).toEqual([{ pgn }]);
+});
+
+// Chromium permits short alarms for unpacked extensions. Exercise the actual
+// listener without making tests wait for production's minute-long interval.
+async function triggerArchiveCheck(worker) {
+  await worker.evaluate(() =>
+    chrome.alarms.create("chess-com-archive", { when: Date.now() + 100 }),
+  );
+}
+
+test("automatic archive checks open the exact completed game after a worker restart", async ({
+  context,
+  worker,
+  page,
+}) => {
+  const posts = await mockLichess(context);
+  let ready = false;
+  let lookups = 0;
+  await context.route(chessCom, (route) =>
+    route.fulfill({ body: "Recently completed game" }),
+  );
+  await context.route(archives + "**", (route) => {
+    lookups++;
+    const games = [
+      { url: chessCom.replace("/123?", "/999?"), end_time: 1735689600, pgn },
+    ];
+    if (ready) games.push({ url: chessCom, end_time: 1735689600, pgn });
+    return route.fulfill({ json: { games } });
+  });
+  await context.route(lichessGame, (route) =>
+    route.fulfill({ body: "Imported game" }),
+  );
+  await page.goto(chessCom);
+  const popup = await openPopup(context, worker, page);
+  await popup.getByRole("button", { name: "Import to Lichess" }).click();
+  await popup.getByRole("button", { name: "Try automatically" }).click();
+  await expect(popup.locator("#status")).toContainText("15 minutes");
+  await popup.close();
+
+  const initialLookups = lookups;
+  const session = await context.newCDPSession(page);
+  const { targetInfos } = await session.send("Target.getTargets");
+  const target = targetInfos.find(
+    (entry) => entry.type === "service_worker" && entry.url === worker.url(),
+  );
+  await session.send("Target.closeTarget", { targetId: target.targetId });
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Cancel automatic checks" }),
+  ).toBeVisible();
+  const priorEvents = await worker.evaluate(
+    async () => (await chrome.storage.local.get("events")).events.length,
+  );
+
+  await triggerArchiveCheck(worker);
+  await expect.poll(() => lookups).toBe(initialLookups + 2);
+  await expect
+    .poll(() =>
+      worker.evaluate(
+        async () => (await chrome.storage.local.get("events")).events.length,
+      ),
+    )
+    .toBeGreaterThan(priorEvents);
+  expect(posts).toEqual([]);
+  await expect(
+    page.getByRole("button", { name: "Cancel automatic checks" }),
+  ).toBeVisible();
+
+  ready = true;
+  const opened = context.waitForEvent("page");
+  await triggerArchiveCheck(worker);
+  await expect(await opened).toHaveURL(lichessGame);
+  await expect(
+    page.getByRole("link", { name: "Open imported game" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Cancel automatic checks" }),
+  ).toBeHidden();
+  await triggerArchiveCheck(worker);
+  await expect
+    .poll(() =>
+      worker.evaluate(() =>
+        chrome.alarms.get("chess-com-archive").then(Boolean),
+      ),
+    )
+    .toBe(false);
+  expect(posts).toEqual([{ pgn }]);
+});
+
+for (const ending of ["cancel", "navigate", "save", "expire"]) {
+  test(
+    "automatic archive checks handle " + ending,
+    async ({ context, page, worker }) => {
+      const posts = await mockLichess(context);
+      let ready = false;
+      await context.route(chessCom, (route) =>
+        route.fulfill({ body: "Recently completed game" }),
+      );
+      await context.route(archives + "**", (route) =>
+        route.fulfill({
+          json: {
+            games: ready ? [{ url: chessCom, end_time: 1735689600, pgn }] : [],
+          },
+        }),
+      );
+      await page.goto(chessCom);
+      await page
+        .getByRole("button", {
+          name: ending === "save" ? "Import & save" : "Import to Lichess",
+          exact: true,
+        })
+        .click();
+      await page.getByRole("button", { name: "Try automatically" }).click();
+      await expect(page.getByRole("status")).toContainText("15 minutes");
+      if (ending === "cancel") {
+        await page
+          .getByRole("button", { name: "Cancel automatic checks" })
+          .click();
+        await expect(page.getByRole("status")).toContainText("canceled");
+      } else if (ending === "navigate") {
+        await page.evaluate(() =>
+          history.pushState({}, "", "/game/live/124?username=player-two"),
+        );
+        await expect(
+          page.getByRole("button", { name: "Cancel automatic checks" }),
+        ).toBeHidden();
+      } else if (ending === "expire") {
+        await worker.evaluate(async () => {
+          const { archiveWatch } =
+            await chrome.storage.session.get("archiveWatch");
+          await chrome.storage.session.set({
+            archiveWatch: { ...archiveWatch, expiresAt: Date.now() - 1 },
+          });
+        });
+      }
+      ready = true;
+      await triggerArchiveCheck(worker);
+      await expect
+        .poll(async () =>
+          worker.evaluate(async () =>
+            Boolean(
+              (await chrome.storage.session.get("archiveWatch")).archiveWatch,
+            ),
+          ),
+        )
+        .toBe(false);
+      const { archiveNotice } = await worker.evaluate(() =>
+        chrome.storage.session.get("archiveNotice"),
+      );
+      if (ending === "save") {
+        await expect(page.getByRole("status")).toContainText(
+          "Added to your review list",
+        );
+        const popup = await openPopup(context, worker, page);
+        await popup.getByText("Review list (1)").click();
+        await expect(
+          popup.getByRole("link", { name: "Chess.com game" }),
+        ).toHaveAttribute("href", lichessGame);
+        expect(posts).toEqual([{ pgn }]);
+        expect(context.pages().some((tab) => tab.url() === lichessGame)).toBe(
+          false,
+        );
+      } else {
+        expect(posts).toEqual([]);
+        if (ending === "navigate")
+          expect(archiveNotice.message).toContain("closed or changed");
+        if (ending === "expire")
+          expect(archiveNotice.message).toContain(
+            "Try importing it again later",
+          );
+      }
+    },
+  );
+}
+
+test("canceling a check while the archive is loading prevents the upload", async ({
+  context,
+  page,
+  worker,
+}) => {
+  const posts = await mockLichess(context);
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  let checking = false;
+  let held = false;
+  await context.route(chessCom, (route) =>
+    route.fulfill({ body: "Recently completed game" }),
+  );
+  await context.route(archives + "**", async (route) => {
+    if (checking) {
+      held = true;
+      await pending;
+    }
+    await route.fulfill({
+      json: {
+        games: checking ? [{ url: chessCom, end_time: 1735689600, pgn }] : [],
+      },
+    });
+  });
+  await page.goto(chessCom);
+  await page.getByRole("button", { name: "Import to Lichess" }).click();
+  await page.getByRole("button", { name: "Try automatically" }).click();
+  await expect(page.getByRole("status")).toContainText("15 minutes");
+  checking = true;
+  try {
+    await triggerArchiveCheck(worker);
+    await expect.poll(() => held).toBe(true);
+    await page.getByRole("button", { name: "Cancel automatic checks" }).click();
+    await expect(page.getByRole("status")).toContainText("canceled");
+  } finally {
+    release();
+  }
+  await expect
+    .poll(() =>
+      worker.evaluate(async () => {
+        const { events } = await chrome.storage.local.get("events");
+        return events?.[0]?.requests?.length ?? 0;
+      }),
+    )
+    .toBe(1);
+  expect(posts).toEqual([]);
 });

@@ -5,6 +5,7 @@
   "description": "Open completed Chess.com archive games or a PGN you supply on Lichess and queue imported games for review.",
   "permissions": [
     "activeTab",
+    "alarms",
     "declarativeNetRequestWithHostAccess",
     "storage"
   ],

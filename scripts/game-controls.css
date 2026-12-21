@@ -71,3 +71,11 @@
 .chess-analysis-anywhere [role="status"]:empty {
   display: none;
 }
+
+.chess-analysis-anywhere > button.chess-analysis-secondary:not([hidden]) {
+  width: 100%;
+  margin-top: 8px;
+}
+.chess-analysis-anywhere [role="status"] a {
+  display: block;
+}

@@ -16,6 +16,7 @@ This is an engineering assessment. Approval and legal review remain open.
 
 | Capability or risk | Scope and controls |
 |---|---|
+| alarms | Rechecks a selected Chess.com game roughly once a minute for up to 15 minutes after an explicit request. One game per browser session. Rechecks use the same exact completion and tab verification as manual imports. |
 | activeTab | Popup reads selected URL and title on invocation. No history or general tabs permission. |
 | Chess.com content matches | Only listed game and play routes, including same-document navigation. Isolated script checks trusted clicks. Page can influence title and overlay controls. Treat hints as untrusted and recheck tab plus archive. |
 | storage | Trusted contexts store username hints, cooldowns, review markers, pending and saved receipts and timing events. Profile access can expose these. No local encryption claim. |

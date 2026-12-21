@@ -17,6 +17,64 @@ const gameLink = select("#game-link", HTMLAnchorElement);
 const local = chrome.storage.local;
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 const game = identifyGame(tab?.url);
+const retryButton = select("#archive-retry", HTMLButtonElement);
+/** @type {object|undefined} */
+let retryRequest;
+/** @type {ArchiveNotice|undefined} */
+let archiveWatch;
+
+/** @param {ArchiveNotice|undefined} watch */
+function showWatch(watch) {
+  if (!watch || watch.tabId !== tab?.id || watch.key !== game?.key) return;
+  archiveWatch = watch;
+  retryRequest = undefined;
+  status.textContent = watch.message;
+  retryButton.hidden = !watch.waiting;
+  retryButton.textContent = "Cancel automatic checks";
+  gameLink.hidden = !safeLink(watch.url);
+  if (safeLink(watch.url)) {
+    gameLink.href = watch.url;
+    gameLink.textContent = "Open imported game";
+  }
+}
+
+retryButton.onclick = async () => {
+  retryButton.disabled = true;
+  try {
+    const result = await chrome.runtime.sendMessage(
+      archiveWatch?.waiting
+        ? {
+            type: "export-completed-game",
+            tabId: tab?.id,
+            key: game?.key,
+            archiveAction: "cancel",
+          }
+        : { ...retryRequest, archiveAction: "start" },
+    );
+    if (result.watch) showWatch(result.watch);
+    else if (result.error) status.textContent = result.error;
+  } catch {
+    status.textContent = "Could not update automatic checks. Try again.";
+  } finally {
+    retryButton.disabled = false;
+  }
+};
+if (game?.platform === "chess.com") {
+  chrome.storage.session.onChanged.addListener((changes) => {
+    if (!changes.archiveNotice) return;
+    const watch = /** @type {ArchiveNotice|undefined} */ (
+      changes.archiveNotice.newValue
+    );
+    if (watch) showWatch(watch);
+    else if (archiveWatch?.waiting) {
+      archiveWatch = undefined;
+      retryButton.hidden = true;
+      status.textContent = "";
+    }
+  });
+  const { archiveNotice } = await chrome.storage.session.get("archiveNotice");
+  showWatch(/** @type {ArchiveNotice|undefined} */ (archiveNotice));
+}
 
 gameForm.hidden = !game;
 select("#manual").hidden = !!game;
@@ -37,10 +95,15 @@ function handleImport(form, request) {
     gameLink.hidden = true;
     status.textContent = "Checking game…";
     try {
-      const result = await chrome.runtime.sendMessage({
-        ...request(),
-        saveForReview,
-      });
+      const message = { ...request(), saveForReview };
+      const result = await chrome.runtime.sendMessage(message);
+      if (result.retryAvailable && !archiveWatch?.waiting) {
+        retryRequest = message;
+        retryButton.hidden = false;
+        retryButton.textContent = "Try automatically";
+      } else if (!archiveWatch?.waiting) {
+        retryButton.hidden = true;
+      }
       status.textContent =
         result.error ??
         (saveForReview

@@ -10,6 +10,8 @@
 
 * Accept optional PGN links that cannot be resolved to a supported game when the archive confirms the exact completed record. Reject links that identify a different game.
 
+* Explain Chess.com archive delays and offer opt-in automatic checks for an exact completed game for up to 15 minutes.
+
 ## 1.0.0
 
 Initial MV3 archive lookup, Chessgames page extraction and session-level import reuse.

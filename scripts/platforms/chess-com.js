@@ -1,4 +1,4 @@
-import { ExportError } from "../errors.js";
+import { ExportError, ArchiveRateLimitError } from "../errors.js";
 import { identifyGame, validPlayer } from "./game-url.js";
 import { fetchService, readJson } from "../http.js";
 
@@ -45,7 +45,7 @@ async function findArchiveEntry(game, player, month) {
     await globalThis.chrome?.storage.local.set({
       archiveCooldown: Date.now() + 60000,
     });
-    throw new ExportError("Chess.com is limiting requests. Try again later.");
+    throw new ArchiveRateLimitError();
   }
   if (response.status !== 404 && !response.ok) {
     throw new ExportError(

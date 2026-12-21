@@ -27,7 +27,21 @@ type Wire = {
   player?: string;
   pgn?: string;
   saveForReview?: boolean;
+  archiveAction?: "start" | "cancel";
   action?: string;
   id?: string;
 };
 declare const navigation: EventTarget;
+
+type ArchiveTarget = { tabId: number; key: string };
+type ArchiveWatch = ArchiveTarget & {
+  game: GameRef;
+  players: string[];
+  expiresAt: number;
+  saveForReview: boolean;
+};
+type ArchiveNotice = ArchiveTarget & {
+  waiting: boolean;
+  message: string;
+  url?: string;
+};

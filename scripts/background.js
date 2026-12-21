@@ -1,7 +1,21 @@
 import { recordMessage } from "./platforms/optional.js";
 import { validMessage } from "./messages.js";
 import { identifyApiRequests } from "./request-headers.js";
-import { ExportError } from "./errors.js";
+import {
+  ArchivePendingError,
+  ArchiveRateLimitError,
+  ExportError,
+} from "./errors.js";
+import {
+  archiveAlarm,
+  archiveNotice,
+  cancelArchiveWatch,
+  checkArchiveWatch,
+  completeArchiveWatch,
+  resetArchiveWatch,
+  startArchiveWatch,
+  verifyArchiveWatch,
+} from "./archive-watch.js";
 import { transfer, manage } from "./journal.js";
 import { requests } from "./http.js";
 
@@ -19,7 +33,8 @@ const popupUrl = chrome.runtime.getURL("popup/popup.html");
 const settingsUrl = chrome.runtime.getURL("popup/settings.html");
 const local = chrome.storage.local;
 local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
-/** @type {{sender?:string,message:string,trace:{coalesced:number},promise:Promise<string|void>}|null} */
+/** @typedef {{durationMs:number,id:string,phase:string,cache:string,coalesced:number,retries:number}} Trace */
+/** @type {{sender?:string,message:string,trace:Trace,promise:Promise<string|void|ArchiveNotice>}|null} */
 let active;
 
 /** @param {Wire} request @param {chrome.runtime.MessageSender} sender */
@@ -28,11 +43,73 @@ async function run(request, sender) {
   const settings = sender.url === settingsUrl;
   if (!popup && !settings && sender.frameId !== 0)
     throw new ExportError("Invalid sender.");
+  if (
+    request.type === "export-completed-game" &&
+    request.archiveAction === "cancel"
+  ) {
+    const source = await archiveSource(request, sender);
+    if (source.chessCom) return cancelArchiveWatch(source.chessCom);
+    return;
+  }
+  return serialize(
+    sender.documentId,
+    JSON.stringify(request),
+    async (trace) => {
+      if ((popup || settings) && request.type === "library") {
+        if (request.action === "clear") await resetArchiveWatch();
+        return manage(request);
+      }
+      let source;
+      if (popup && request.type === "manual") {
+        if (
+          typeof request.pgn !== "string" ||
+          request.pgn.length > 250000 ||
+          identifyGame((await chrome.tabs.get(request.tabId)).url)
+        )
+          throw new ExportError("Use an authorized PGN outside the game tab.");
+        const pgn = request.pgn;
+        source = { read: () => ({ pgn }), verify: async () => {} };
+      } else if (request.type === "export-completed-game") {
+        source = await archiveSource(request, sender);
+      } else throw new ExportError("Unsupported request.");
+      const saveForReview = request.saveForReview === true;
+      const target = "chessCom" in source ? source.chessCom : undefined;
+      if (request.archiveAction) {
+        if (!target)
+          throw new ExportError(
+            "Automatic checks are available for Chess.com games.",
+          );
+        if (request.archiveAction === "cancel")
+          return cancelArchiveWatch(target);
+        const lookup = await target.lookup();
+        if (!lookup.players.length || lookup.usingFallback)
+          throw new ExportError(
+            "Enter either player’s Chess.com username before starting automatic checks.",
+            { allowUsername: true },
+          );
+        return startArchiveWatch({
+          tabId: target.tabId,
+          key: target.key,
+          game: target.game,
+          players: lookup.players,
+          saveForReview,
+        });
+      }
+      await identifyApiRequests();
+      const url = await transfer(source, trace, saveForReview);
+      if (target)
+        await completeArchiveWatch(target, url, saveForReview).catch(() => {});
+      trace.phase = "saved";
+      return url;
+    },
+    request.type !== "library" && !request.archiveAction,
+  );
+}
+
+/** @param {string|undefined} sender @param {string} message @param {(trace:Trace)=>Promise<string|void|ArchiveNotice>} execute @param {boolean} [recordDiagnostics] */
+function serialize(sender, message, execute, recordDiagnostics = true) {
   if (active) {
-    if (
-      active.sender === sender.documentId &&
-      active.message === JSON.stringify(request)
-    ) {
+    if (active.sender === sender && active.message === message) {
       active.trace.coalesced++;
       return active.promise;
     }
@@ -48,53 +125,71 @@ async function run(request, sender) {
   };
   const start = performance.now();
   requests.length = 0;
-  async function execute() {
-    if ((popup || settings) && request.type === "library")
-      return manage(request);
+  async function task() {
     try {
-      await identifyApiRequests();
-      let source;
-      if (popup && request.type === "manual") {
-        if (
-          typeof request.pgn !== "string" ||
-          request.pgn.length > 250000 ||
-          identifyGame((await chrome.tabs.get(request.tabId)).url)
-        )
-          throw new ExportError("Use an authorized PGN outside the game tab.");
-        const pgn = request.pgn;
-        source = { read: () => ({ pgn }), verify: async () => {} };
-      } else if (request.type === "export-completed-game")
-        source = await archiveSource(request, sender);
-      else throw new ExportError("Unsupported request.");
-      const url = await transfer(source, trace, request.saveForReview === true);
-      trace.phase = "saved";
-      return url;
+      return await execute(trace);
     } finally {
-      trace.durationMs = performance.now() - start;
-      if (trace.phase === "lookup") trace.phase = "failed";
-      const { events = [] } = await local
-        .get("events")
-        .catch(() => ({ events: [] }));
-      await local
-        .set({
-          events: [
-            { ...trace, requests: [...requests] },
-            ...(Array.isArray(events) ? events : []).slice(0, 49),
-          ],
-        })
-        .catch(() => {});
+      if (recordDiagnostics) await saveTrace();
     }
   }
+  async function saveTrace() {
+    trace.durationMs = performance.now() - start;
+    if (trace.phase === "lookup") trace.phase = "failed";
+    const { events = [] } = await local
+      .get("events")
+      .catch(() => ({ events: [] }));
+    await local
+      .set({
+        events: [
+          { ...trace, requests: [...requests] },
+          ...(Array.isArray(events) ? events : []).slice(0, 49),
+        ],
+      })
+      .catch(() => {});
+  }
   active = {
-    sender: sender.documentId,
-    message: JSON.stringify(request),
+    sender,
+    message,
     trace,
-    promise: execute().finally(() => {
+    promise: task().finally(() => {
       active = null;
     }),
   };
   return active.promise;
 }
+
+chrome.alarms.onAlarm.addListener(({ name }) => {
+  if (name !== archiveAlarm || active) return;
+  serialize(undefined, archiveAlarm, async (trace) => {
+    await checkArchiveWatch(async (watch) => {
+      const verify = async () => {
+        if (watch.expiresAt <= Date.now())
+          throw new ExportError("The wait for this game expired.");
+        await readGamePage(watch.tabId, watch.key).catch(() => {
+          throw new ExportError("The original game tab was closed or changed.");
+        });
+        await verifyArchiveWatch(watch);
+      };
+      await verify();
+      await identifyApiRequests();
+      const url = await transfer(
+        {
+          key: watch.key,
+          verify,
+          async read() {
+            const archived = await readArchivedGame(watch.game, watch.players);
+            if (!archived) throw new ArchivePendingError();
+            return archived;
+          },
+        },
+        trace,
+        watch.saveForReview,
+      );
+      trace.phase = "saved";
+      return url;
+    });
+  }).catch(() => {});
+});
 
 /** @param {number} tabId @param {string} key */
 async function readGamePage(tabId, key) {
@@ -168,20 +263,30 @@ async function archiveSource(request, sender) {
       },
     };
   }
+  const lookup = async () =>
+    chessComLookup(
+      game,
+      tab ?? (await readGamePage(tabId, game.key)),
+      suppliedPlayer,
+    );
   return {
+    chessCom: { tabId, key: game.key, game, lookup },
     key: game.key,
     verify,
     async read() {
-      const { archiveCooldown } = await local.get("archiveCooldown");
-      if (typeof archiveCooldown === "number" && archiveCooldown > Date.now())
+      const { players, usingFallback, gameRecordUrl } = await lookup();
+      if (!players.length) {
         throw new ExportError(
-          "Chess.com is limiting requests. Try again later.",
+          "Enter either player’s Chess.com username in the extension popup so it can find the public archive.",
+          { allowUsername: true, gameRecordUrl },
         );
-      const archivedGame = await readChessComGame(
-        game,
-        tab ?? (await readGamePage(tabId, game.key)),
-        suppliedPlayer,
-      );
+      }
+      const archivedGame = await readArchivedGame(game, players);
+      if (!archivedGame)
+        throw new ArchivePendingError({
+          allowUsername: usingFallback,
+          gameRecordUrl: usingFallback ? gameRecordUrl : undefined,
+        });
       await verify();
       await local.set({
         lastChessComPlayers: archivedGame.participants,
@@ -193,7 +298,7 @@ async function archiveSource(request, sender) {
 }
 
 /** @param {GameRef} game @param {{url:string,title?:string}} page @param {string|undefined} suppliedPlayer */
-async function readChessComGame(game, page, suppliedPlayer) {
+async function chessComLookup(game, page, suppliedPlayer) {
   const { lastChessComPlayers, chessComPlayer } =
     await chrome.storage.local.get(["lastChessComPlayers", "chessComPlayer"]);
   const remembered = Array.isArray(lastChessComPlayers)
@@ -206,25 +311,19 @@ async function readChessComGame(game, page, suppliedPlayer) {
     new URL(page.url).pathname.replace(/\/$/, "") ===
     new URL(game.recordUrl).pathname;
   const gameRecordUrl = onRecord ? undefined : game.recordUrl;
-  if (!players.length) {
-    throw new ExportError(
-      "Chess.com has not identified the players. Use the extension popup to enter either player's username.",
-      {
-        allowUsername: true,
-        gameRecordUrl,
-      },
-    );
-  }
-  const archivedGame = await findRecentArchivedGame(game, players);
-  if (archivedGame) return archivedGame;
-  const usingFallback = !archivePlayers(game, page.title).length;
-  throw new ExportError(
-    "Chess.com has not confirmed this game in its recent archives.",
-    {
-      allowUsername: usingFallback,
-      gameRecordUrl: usingFallback ? gameRecordUrl : undefined,
-    },
-  );
+  return {
+    players,
+    gameRecordUrl,
+    usingFallback: !suppliedPlayer && !archivePlayers(game, page.title).length,
+  };
+}
+
+/** @param {GameRef} game @param {string[]} players */
+async function readArchivedGame(game, players) {
+  const { archiveCooldown } = await local.get("archiveCooldown");
+  if (typeof archiveCooldown === "number" && archiveCooldown > Date.now())
+    throw new ArchiveRateLimitError();
+  return findRecentArchivedGame(game, players);
 }
 
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
@@ -237,17 +336,23 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
   if (sender.id !== chrome.runtime.id || !validMessage(request, view))
     return false;
   if (request?.type === "is-supported-game") {
-    respond(
-      sender.id === chrome.runtime.id &&
-        sender.frameId === 0 &&
-        identifyReportedGame(request.pageUrl, sender.url) !== null,
+    const game = identifyReportedGame(request.pageUrl, sender.url);
+    const tabId = sender.tab?.id;
+    if (sender.frameId !== 0 || typeof tabId !== "number" || !game) {
+      respond({ supported: false });
+      return false;
+    }
+    archiveNotice({ tabId, key: game.key }).then(
+      (watch) => respond({ supported: true, watch }),
+      () => respond({ supported: true }),
     );
-    return false;
+    return true;
   }
   if (!["manual", "library", "export-completed-game"].includes(request?.type))
     return false;
   run(request, sender).then(
-    (url) => respond({ url }),
+    (result) =>
+      respond(typeof result === "string" ? { url: result } : { watch: result }),
     (error) =>
       respond({
         error:
@@ -257,6 +362,8 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
         gameRecordUrl:
           error instanceof ExportError ? error.gameRecordUrl : undefined,
         allowUsername: error instanceof ExportError && error.allowUsername,
+        retryAvailable:
+          error instanceof ArchivePendingError && !error.allowUsername,
       }),
   );
   return true;

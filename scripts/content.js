@@ -1,6 +1,8 @@
 (() => {
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return;
+    if (request?.type === "archive-watch-update" && control.isConnected)
+      refreshWatch(location.href);
     if (request?.type === "check-export-page") {
       respond({ url: location.href, title: document.title });
     }
@@ -26,32 +28,103 @@
   notice.textContent = "Imports are public on Lichess";
   const status = document.createElement("span");
   status.setAttribute("role", "status");
-  control.append(actions, notice, status);
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "chess-analysis-secondary";
+  retry.hidden = true;
+  control.append(actions, notice, status, retry);
+  let saveOnRetry = false;
+  let waiting = false;
+
+  /** @param {string} url @param {string} label */
+  function showLink(url, label) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = label;
+    status.append(link);
+  }
+
+  /** @param {ArchiveNotice|undefined} watch */
+  function showWatch(watch) {
+    if (!watch) {
+      if (waiting) {
+        status.textContent = "";
+        retry.hidden = true;
+      }
+      waiting = false;
+      return;
+    }
+    waiting = watch.waiting;
+    status.textContent = watch.message;
+    retry.textContent = "Cancel automatic checks";
+    retry.hidden = !waiting;
+    if (watch.url) showLink(watch.url, "Open imported game");
+  }
+
+  /** @param {string} url */
+  async function refreshWatch(url) {
+    const state = await chrome.runtime
+      .sendMessage({ type: "is-supported-game", pageUrl: url })
+      .catch(() => null);
+    if (location.href === url) showWatch(state?.watch);
+    return state?.supported;
+  }
+
+  retry.addEventListener("click", async (event) => {
+    if (!event.isTrusted || retry.disabled) return;
+    const url = location.href;
+    retry.disabled = true;
+    try {
+      const result = await chrome.runtime.sendMessage({
+        type: "export-completed-game",
+        pageUrl: url,
+        archiveAction: waiting ? "cancel" : "start",
+        saveForReview: saveOnRetry,
+      });
+      if (location.href !== url) return;
+      if (result.watch) showWatch(result.watch);
+      else if (result.error) status.textContent = result.error;
+    } catch {
+      status.textContent = "Could not update automatic checks. Try again.";
+    } finally {
+      retry.disabled = false;
+    }
+  });
 
   actions.addEventListener("click", async (event) => {
     if (!event.isTrusted || button.disabled) return;
     if (event.target !== button && event.target !== save) return;
     const saveForReview = event.target === save;
+    const url = location.href;
     button.disabled = save.disabled = true;
     status.textContent = "Exporting…";
     try {
       const result = await chrome.runtime.sendMessage({
         type: "export-completed-game",
-        pageUrl: location.href,
+        pageUrl: url,
         saveForReview,
       });
+      if (location.href !== url) {
+        if (result.error) status.textContent = result.error;
+        return;
+      }
+      if (result.retryAvailable && !waiting) {
+        saveOnRetry = saveForReview;
+        retry.textContent = "Try automatically";
+        retry.hidden = false;
+      } else if (!waiting) {
+        retry.hidden = true;
+      }
       status.textContent =
         result.error ??
         (saveForReview ? "Saved. Find it in the toolbar's review list." : "");
       if ((result.url && !saveForReview) || result.gameRecordUrl) {
-        const link = document.createElement("a");
-        link.href = result.url ?? result.gameRecordUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = result.url
-          ? "Open imported game"
-          : "Open Chess.com game record";
-        status.append(link);
+        showLink(
+          result.url ?? result.gameRecordUrl,
+          result.url ? "Open imported game" : "Open Chess.com game record",
+        );
       }
     } catch {
       status.textContent = "Reload the page and try again.";
@@ -65,9 +138,9 @@
       const url = location.href;
       control.remove();
       status.textContent = "";
-      const supported = await chrome.runtime
-        .sendMessage({ type: "is-supported-game", pageUrl: url })
-        .catch(() => false);
+      waiting = false;
+      retry.hidden = true;
+      const supported = await refreshWatch(url);
       if (supported && location.href === url) document.body.append(control);
     }
     updateControl();

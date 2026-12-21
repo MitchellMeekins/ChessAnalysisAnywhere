@@ -225,3 +225,8 @@ a {
   border-radius: 6px;
   background: var(--surface);
 }
+
+#archive-retry {
+  width: 100%;
+  margin-top: 8px;
+}

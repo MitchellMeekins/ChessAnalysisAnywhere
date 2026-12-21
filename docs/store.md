@@ -12,7 +12,7 @@ Independent project. Not affiliated with, sponsored by or endorsed by Chess.com,
 
 1. Load the extracted ZIP in Developer mode. On a blank tab open the toolbar, inspect the disclosure and expand Paste a completed PGN. Try 1. e4 * and confirm no import.
 2. Use the automated Chromium suite for a complete mocked success path. The synthetic fixture is 1. e4 e5 2. Nf3 Nc6 1-0. A real submission would publish it. Avoid test writes on production.
-3. With an authorized completed Chess.com game in a current or previous UTC month, confirm a single click opens Lichess. Repeat to reuse the link. Choose Import & save on the original game, reopen the popup, open the game from Review list and then remove it. Settings contains local diagnostics and the clear-data action. Missing archive entries must fail closed.
+3. With an authorized completed Chess.com game in a current or previous UTC month, confirm a single click opens Lichess. Repeat to reuse the link. Choose Import & save on the original game, reopen the popup, open the game from Review list and then remove it. Settings contains local diagnostics and the clear-data action. Missing archive entries must fail closed. With a delayed archive fixture, click Try automatically, then confirm the exact completed match is required before Lichess opens. Cancel or leave the original game to stop the check.
 
 ## Dashboard and publication gates
 
