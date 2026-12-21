@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Chess Analysis Anywhere",
-  "version": "1.0",
-  "description": "Export completed games from Chess.com and Chessgames.com to Lichess.",
+  "version": "2.0.0",
+  "description": "Open completed Chess.com archive games or a PGN you supply on Lichess and queue imported games for review.",
   "permissions": [
     "activeTab",
     "declarativeNetRequestWithHostAccess",
@@ -16,6 +16,7 @@
     "default_popup": "popup/popup.html",
     "default_icon": "images/icon.png"
   },
+  "options_page": "popup/settings.html",
   "icons": {
     "128": "images/icon.png"
   },
@@ -36,8 +37,12 @@
         "https://www.chess.com/play/online*",
         "https://chess.com/play/online*"
       ],
-      "js": ["scripts/content.js"],
-      "css": ["scripts/game-controls.css"]
+      "js": [
+        "scripts/content.js"
+      ],
+      "css": [
+        "scripts/game-controls.css"
+      ]
     },
     {
       "matches": [
@@ -45,9 +50,15 @@
         "https://chessgames.com/perl/chessgame*"
       ],
       "js": [
+        "scripts/chessgames-reader.js",
         "scripts/content.js"
       ],
-      "css": ["scripts/game-controls.css"]
+      "css": [
+        "scripts/game-controls.css"
+      ]
     }
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src https://api.chess.com https://lichess.org"
+  }
 }

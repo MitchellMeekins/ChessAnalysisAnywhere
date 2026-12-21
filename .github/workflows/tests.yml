@@ -13,4 +13,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+      - run: npm run check
+      - run: npm run lint
+      - run: node tools/secrets.js
+      - run: npm audit --audit-level=moderate
+      - run: npm run test:unit
+      - run: npm run test:e2e
+      - run: npm run release
+      - run: |
+          sha256sum dist/*.zip > checksums
+          npm run release
+          sha256sum -c checksums
+          unzip -q dist/*.zip -d dist/unpacked
+          EXTENSION_ROOT="$PWD/dist/unpacked" npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chess-analysis-${{ github.sha }}
+          path: dist/*.zip

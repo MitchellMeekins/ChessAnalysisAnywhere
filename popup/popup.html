@@ -1,25 +1,91 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chess Analysis Anywhere</title>
-  <link rel="stylesheet" href="popup.css">
-  <script type="module" src="popup.js"></script>
-</head>
-<body>
-  <main>
-    <h1>Chess Analysis Anywhere</h1>
-    <form hidden>
-      <label id="player-setting" hidden>
-        Chess.com username
-        <input id="player" pattern="[A-Za-z0-9_\-]{1,50}" maxlength="50" autocomplete="off">
-      </label>
-      <button id="export" type="submit">Import to Lichess</button>
-      <p class="hint">Lichess imports are public.</p>
-    </form>
-    <p id="status" role="status"></p>
-    <a id="game-link" target="_blank" rel="noopener noreferrer" hidden></a>
-  </main>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chess Analysis Anywhere</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Chess Analysis Anywhere</h1>
+        <a id="settings" href="settings.html" target="_blank" rel="noopener"
+          >Settings</a
+        >
+      </header>
+      <p id="import-help" hidden>
+        Open a completed Chess.com game, or paste a PGN below.
+      </p>
+      <form id="game-form" hidden>
+        <label id="player-setting" hidden>
+          Username of either player
+          <input
+            id="player"
+            pattern="[A-Za-z0-9_\-]{1,50}"
+            maxlength="50"
+            autocomplete="off"
+          />
+        </label>
+        <div class="import-actions">
+          <button type="submit" aria-describedby="public-notice">
+            Import to Lichess
+          </button>
+          <button
+            class="secondary"
+            type="submit"
+            value="save"
+            aria-describedby="public-notice"
+          >
+            Import &amp; save
+          </button>
+        </div>
+        <p class="hint" id="public-notice">Imports are public on Lichess.</p>
+      </form>
+      <details id="manual" hidden>
+        <summary>Paste a PGN</summary>
+        <form id="manual-form">
+          <label
+            >Completed game PGN<textarea
+              maxlength="250000"
+              rows="5"
+              spellcheck="false"
+              required
+            ></textarea>
+          </label>
+          <div class="import-actions">
+            <button type="submit" id="send" aria-describedby="manual-notice">
+              Import to Lichess
+            </button>
+            <button
+              class="secondary"
+              type="submit"
+              value="save"
+              aria-describedby="manual-notice"
+            >
+              Import &amp; save
+            </button>
+          </div>
+          <p class="hint" id="manual-notice">
+            Anyone can view the imported game and its comments. Share only PGNs
+            you have permission to publish.
+          </p>
+        </form>
+      </details>
+      <p id="status" role="status"></p>
+      <a id="game-link" target="_blank" rel="noopener noreferrer" hidden></a>
+      <details id="library">
+        <summary>Review list</summary>
+        <label id="search-label" hidden
+          >Find a game<input
+            type="search"
+            id="search"
+            placeholder="Player, opening, date…"
+        /></label>
+        <p class="hint" id="library-status" role="status"></p>
+        <div id="results"></div>
+      </details>
+    </main>
+  </body>
 </html>

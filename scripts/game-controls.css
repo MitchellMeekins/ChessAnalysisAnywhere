@@ -2,42 +2,70 @@
   position: fixed;
   inset: auto 16px 16px auto;
   z-index: 100;
-  display: grid;
-  justify-items: end;
-  gap: 6px;
-  max-width: min(320px, calc(100vw - 32px));
-  color: #fff;
-  font: 14px/1.4 system-ui, sans-serif;
-  pointer-events: none;
+  box-sizing: border-box;
+  width: min(296px, calc(100vw - 32px));
+  padding: 10px;
+  border: 1px solid #606662;
+  border-radius: 10px;
+  background: #202622;
+  color: #f4f7f5;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
 }
 
-.chess-analysis-anywhere button,
-.chess-analysis-anywhere [role="status"]:not(:empty) {
-  display: block;
-  padding: 8px 12px;
-  border: 1px solid #777;
-  border-radius: 4px;
-  background: #262626;
-  color: inherit;
-  font: inherit;
-  pointer-events: auto;
+.chess-analysis-anywhere .chess-analysis-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .chess-analysis-anywhere button {
-  grid-row: 2;
+  min-height: 36px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #b3e0c4;
+  color: #15261d;
+  font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
+.chess-analysis-anywhere .chess-analysis-secondary {
+  border-color: #727e76;
+  background: transparent;
+  color: inherit;
+}
+
+.chess-analysis-anywhere button:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
 .chess-analysis-anywhere button:disabled {
+  opacity: 0.75;
   cursor: wait;
 }
 
-.chess-analysis-anywhere a {
-  color: #a9d9ff;
+.chess-analysis-anywhere :focus-visible {
+  outline: 2px solid #b3e0c4;
+  outline-offset: 2px;
 }
 
+.chess-analysis-anywhere a {
+  color: #c4ead1;
+}
+
+.chess-analysis-anywhere .chess-analysis-public,
 .chess-analysis-anywhere [role="status"] {
-  grid-row: 1;
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.chess-analysis-anywhere .chess-analysis-public {
+  color: #c6d0ca;
+  font-size: 12px;
 }
 
 .chess-analysis-anywhere [role="status"]:empty {

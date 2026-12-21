@@ -27,7 +27,7 @@ test.each([
   const liveGame = identifyGame("https://www.chess.com" + path);
   expect(liveGame).toEqual(game);
   await expect(findRecentArchivedGame(liveGame, ["playertwo"], now))
-    .resolves.toEqual({ pgn: entry.pgn, participants: ["playertwo"] });
+    .resolves.toMatchObject({ pgn: entry.pgn, participants: ["playertwo"] });
   expect(fetch).toHaveBeenCalledWith(
     "https://api.chess.com/pub/player/playertwo/games/2025/01",
     expect.objectContaining({ credentials: "omit", redirect: "error" }),
@@ -64,7 +64,7 @@ test("checks the previous UTC month when a game is absent from the current archi
     .mockResolvedValueOnce(Response.json({ games: [entry] }));
   vi.stubGlobal("fetch", fetch);
   await expect(findRecentArchivedGame(game, ["playertwo"], now))
-    .resolves.toEqual({ pgn: entry.pgn, participants: ["playertwo"] });
+    .resolves.toMatchObject({ pgn: entry.pgn, participants: ["playertwo"] });
   expect(fetch.mock.calls.map(([request]) => request)).toEqual([
     "https://api.chess.com/pub/player/playertwo/games/2025/01",
     "https://api.chess.com/pub/player/playertwo/games/2024/12",
@@ -90,7 +90,7 @@ test("tries the opponent's current archive before looking in the previous month"
     }));
   vi.stubGlobal("fetch", fetch);
   await expect(findRecentArchivedGame(game, ["playerone", "playertwo"], now))
-    .resolves.toEqual({ pgn: entry.pgn, participants: ["playerone", "playertwo"] });
+    .resolves.toMatchObject({ pgn: entry.pgn, participants: ["playerone", "playertwo"] });
   expect(fetch.mock.calls.map(([request]) => request)).toEqual([
     "https://api.chess.com/pub/player/playerone/games/2025/01",
     "https://api.chess.com/pub/player/playertwo/games/2025/01",

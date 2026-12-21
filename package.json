@@ -1,15 +1,28 @@
 {
   "name": "chessanalysisanywhere",
-  "version": "1.0.0",
-  "description": "Export completed games from Chess.com and Chessgames.com to Lichess.",
+  "version": "2.0.0",
+  "description": "Open completed Chess.com archive games or a PGN you supply on Lichess and queue imported games for review.",
   "scripts": {
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "postinstall": "node tools/vendor.js",
+    "release": "node tools/release.js",
+    "check": "tsc",
+    "bench": "node tools/bench.js",
+    "lint": "eslint scripts popup tools"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1",
-    "vitest": "^5.1.2"
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
+    "@types/chrome": "0.3.10",
+    "chess.js": "1.4.0",
+    "eslint": "10.17.0",
+    "fflate": "0.8.4",
+    "globals": "16.5.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   },
   "type": "module",
   "private": true

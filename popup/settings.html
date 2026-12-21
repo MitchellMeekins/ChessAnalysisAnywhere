@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Settings · Chess Analysis Anywhere</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="settings.js"></script>
+  </head>
+  <body class="settings-page">
+    <main>
+      <h1>Chess Analysis Anywhere settings</h1>
+      <section aria-labelledby="local-data">
+        <h2 id="local-data">Local data</h2>
+        <p>
+          This clears your review list, import receipts, remembered usernames
+          and diagnostic history from this browser. Public games remain on
+          Lichess.
+        </p>
+        <button id="clear" type="button">Clear local data</button>
+        <p id="status" role="status"></p>
+      </section>
+      <section id="unconfirmed" hidden>
+        <h2>Unconfirmed imports</h2>
+        <p>
+          Check Lichess before forgetting an attempt. It may have already
+          published a game.
+        </p>
+        <div id="attempts"></div>
+      </section>
+      <details>
+        <summary>Local diagnostics</summary>
+        <pre id="events"></pre>
+      </details>
+    </main>
+  </body>
+</html>
